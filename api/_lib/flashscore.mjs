@@ -47,17 +47,19 @@ function cleanName(name) {
 }
 
 function dayzoneDate(dayzone) {
-  const now = new Date(Date.now() + Number(TIMEZONE) * 3600 * 1000 + dayzone * 86400 * 1000);
-  return now.toISOString().slice(0, 10);
+  const target = new Date(Date.now() + dayzone * 86400 * 1000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(target);
 }
 
 function formatTimeFromTs(ts) {
   if (!ts || ts <= 0) return "";
   try {
-    const d = new Date((ts + Number(TIMEZONE) * 3600) * 1000);
-    const hh = String(d.getUTCHours()).padStart(2, "0");
-    const mm = String(d.getUTCMinutes()).padStart(2, "0");
-    return `${hh}:${mm}`;
+    return new Intl.DateTimeFormat("it-IT", {
+      timeZone: "Europe/Rome",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date(ts * 1000));
   } catch {
     return "";
   }
