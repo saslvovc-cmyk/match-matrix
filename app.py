@@ -5,7 +5,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -37,6 +37,7 @@ class BatchAnalyzeRequest(BaseModel):
     sport: str
     dayzone: int = 0
     match_ids: Optional[List[str]] = None
+    targets: Optional[List[dict]] = None
     limit: int = 25
     margin_pct: Optional[float] = None
 
@@ -129,8 +130,28 @@ def sync_schedule(
 
 
 @app.post("/api/analyze/{match_id}")
-def analyze_one(match_id: str, margin_pct: Optional[float] = None):
+def analyze_one(match_id: str, margin_pct: Optional[float] = None, payload: Optional[dict] = Body(default=None)):
     match = db.get_match_by_id(match_id)
+    if not match and payload:
+        match = {
+            "id": match_id,
+            "sport": payload.get("sport", "calcio"),
+            "dayzone": payload.get("dayzone", 0),
+            "match_date": payload.get("match_date", ""),
+            "match_time": payload.get("match_time", ""),
+            "match_ts": payload.get("match_ts", 0),
+            "league": payload.get("league", ""),
+            "country_or_circuit": payload.get("country_or_circuit", ""),
+            "surface": payload.get("surface", ""),
+            "best_of": payload.get("best_of", 3),
+            "stage_id": payload.get("stage_id", ""),
+            "home_name": payload.get("home_name", "Casa"),
+            "away_name": payload.get("away_name", "Ospite"),
+            "status": payload.get("status", "DA GIOCARE"),
+            "score_home": payload.get("score_home", ""),
+            "score_away": payload.get("score_away", ""),
+        }
+        db.upsert_matches([match])
     if not match:
         raise HTTPException(status_code=404, detail="Match non trovato nel database")
     m_pct = _get_margin(margin_pct)
@@ -141,26 +162,33 @@ def analyze_one(match_id: str, margin_pct: Optional[float] = None):
 @app.post("/api/analyze-batch")
 def analyze_batch(req: BatchAnalyzeRequest):
     all_matches = db.get_matches(req.sport, req.dayzone)
+    if not all_matches and req.targets:
+        db.upsert_matches(req.targets)
+        all_matches = req.targets
     if req.match_ids:
         id_set = set(req.match_ids)
         targets = [m for m in all_matches if m["id"] in id_set]
+    elif req.targets:
+        targets = req.targets[: req.limit]
     else:
         targets = [m for m in all_matches if not m.get("analyzed") and m.get("status") != "FINITA"][: req.limit]
 
     m_pct = _get_margin(req.margin_pct)
     standings_cache = {}
     analyzed_count = 0
+    updated_list = []
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         futures = [pool.submit(_analyze_single_match, m, m_pct, standings_cache) for m in targets]
         for fut in as_completed(futures):
             try:
-                fut.result()
+                updated_list.append(fut.result())
                 analyzed_count += 1
             except Exception as e:
                 print(f"[ANALYZE BATCH] Errore: {e}")
 
-    return {"analyzed": analyzed_count, "matches": db.get_matches(req.sport, req.dayzone)}
+    db_matches = db.get_matches(req.sport, req.dayzone)
+    return {"analyzed": analyzed_count, "matches": db_matches or updated_list}
 
 
 @app.post("/api/clear-analysis")
