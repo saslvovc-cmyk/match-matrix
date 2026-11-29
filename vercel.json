@@ -1,7 +1,5 @@
 {
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/static/(.*)", "destination": "/web/$1" },
-    { "source": "/", "destination": "/web/index.html" }
+    { "source": "/api/(.*)", "destination": "/api/index" }
   ]
 }
