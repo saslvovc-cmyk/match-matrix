@@ -30,18 +30,58 @@ function cacheKey(sport, dayzone) {
   return `mm_matches_${sport}_${dayzone}`;
 }
 
+function getTodayStr() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+}
+
+function loadAnalyzedMap() {
+  try {
+    return JSON.parse(localStorage.getItem("mm_analyzed_map") || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveAnalyzedEntry(matchId, analysis) {
+  try {
+    const map = loadAnalyzedMap();
+    if (analysis) map[matchId] = analysis;
+    else delete map[matchId];
+    localStorage.setItem("mm_analyzed_map", JSON.stringify(map));
+  } catch {}
+}
+
+function applyAnalyzedMap(list) {
+  const map = loadAnalyzedMap();
+  return (list || []).map((m) => {
+    if (!m.analyzed && map[m.id]) {
+      return { ...m, analyzed: 1, analysis: map[m.id] };
+    }
+    return m;
+  });
+}
+
 function saveMatchesCache() {
   try {
-    localStorage.setItem(cacheKey(state.sport, state.dayzone), JSON.stringify(state.matches));
+    localStorage.setItem(
+      cacheKey(state.sport, state.dayzone),
+      JSON.stringify({ savedDate: getTodayStr(), matches: state.matches })
+    );
   } catch {}
 }
 
 function loadMatchesCache() {
   try {
     const raw = localStorage.getItem(cacheKey(state.sport, state.dayzone));
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return { matches: [], isFresh: false };
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return { matches: applyAnalyzedMap(parsed), isFresh: parsed.length > 0 };
+    }
+    const isFresh = parsed.savedDate === getTodayStr() && Array.isArray(parsed.matches) && parsed.matches.length > 0;
+    return { matches: applyAnalyzedMap(parsed.matches || []), isFresh };
   } catch {
-    return [];
+    return { matches: [], isFresh: false };
   }
 }
 
@@ -65,6 +105,13 @@ async function loadSettings() {
     state.marginPct = Number(localM) || 0;
     els.marginSelect.value = String(state.marginPct);
   }
+  const savedOnly = localStorage.getItem("mm_only_analyzed");
+  if (savedOnly === "1") els.onlyAnalyzed.checked = true;
+  const savedView = localStorage.getItem("mm_view_mode");
+  if (savedView) els.viewMode.value = savedView;
+  const savedSort = localStorage.getItem("mm_sort_mode");
+  if (savedSort) els.sortMode.value = savedSort;
+
   try {
     const data = await apiFetch("/api/settings");
     state.marginPct = data.margin_pct || 0;
@@ -73,16 +120,27 @@ async function loadSettings() {
 }
 
 async function loadMatches() {
-  // Prova prima dal backend locale (se presente), altrimenti usa cache localStorage (Netlify)
+  // Prova prima dal backend locale (se presente), altrimenti usa cache localStorage (Vercel)
   try {
     const data = await apiFetch(`/api/matches?sport=${state.sport}&dayzone=${state.dayzone}`);
-    state.matches = data.matches || [];
-    saveMatchesCache();
-    renderMatches();
+    state.matches = applyAnalyzedMap(data.matches || []);
+    if (state.matches.length > 0) {
+      saveMatchesCache();
+      renderMatches();
+      return;
+    }
+    // Se il DB locale per questo sport/giorno è vuoto, scarica in automatico una volta
+    await syncSchedule();
     return;
   } catch {
-    state.matches = loadMatchesCache();
-    renderMatches();
+    const cached = loadMatchesCache();
+    if (cached.isFresh) {
+      state.matches = cached.matches;
+      renderMatches();
+    } else {
+      // Prima apertura o giorno nuovo: scarica automaticamente senza dover cliccare
+      await syncSchedule();
+    }
   }
 }
 
@@ -91,12 +149,13 @@ async function syncSchedule() {
   showBanner("Scaricamento palinsesto puro da Flashscore (zero bookmaker)...", 0);
   try {
     const data = await apiFetch(`/api/sync?sport=${state.sport}&dayzone=${state.dayzone}`, { method: "POST" });
-    // Preserva eventuali analisi già calcolate in cache per gli stessi ID
     const prevMap = new Map(state.matches.map((m) => [m.id, m]));
-    state.matches = (data.matches || []).map((m) => {
-      const old = prevMap.get(m.id);
-      return old && old.analyzed && !m.analyzed ? { ...m, analyzed: 1, analysis: old.analysis } : m;
-    });
+    state.matches = applyAnalyzedMap(
+      (data.matches || []).map((m) => {
+        const old = prevMap.get(m.id);
+        return old && old.analyzed && !m.analyzed ? { ...m, analyzed: 1, analysis: old.analysis } : m;
+      })
+    );
     saveMatchesCache();
     renderMatches();
     showBanner(`Palinsesto aggiornato: ${data.synced} incontri caricati.`);
@@ -135,6 +194,9 @@ async function analyzeBatch() {
       const updMap = new Map(data.updated.map((u) => [u.id, u]));
       state.matches = state.matches.map((m) => updMap.get(m.id) || m);
     }
+    state.matches.forEach((m) => {
+      if (m.analyzed && m.analysis) saveAnalyzedEntry(m.id, m.analysis);
+    });
     saveMatchesCache();
     renderMatches();
     showBanner(`Analisi completata per ${data.analyzed} incontri.`);
@@ -156,6 +218,7 @@ async function analyzeOne(matchId, btnEl) {
     });
     const idx = state.matches.findIndex((m) => m.id === matchId);
     if (idx !== -1) state.matches[idx] = updated;
+    if (updated.analyzed && updated.analysis) saveAnalyzedEntry(matchId, updated.analysis);
     saveMatchesCache();
     renderMatches();
   } catch (e) {
@@ -183,6 +246,7 @@ async function removeMatch(matchId) {
 }
 
 async function clearAnalysis(matchId) {
+  saveAnalyzedEntry(matchId, null);
   const idx = state.matches.findIndex((m) => m.id === matchId);
   if (idx !== -1) {
     state.matches[idx] = { ...state.matches[idx], analyzed: 0, analysis: null };
@@ -499,9 +563,18 @@ els.marginSelect.addEventListener("change", async () => {
 els.searchInput.addEventListener("input", renderMatches);
 els.leagueFilter.addEventListener("change", renderMatches);
 els.starsFilter.addEventListener("change", renderMatches);
-els.sortMode.addEventListener("change", renderMatches);
-els.viewMode.addEventListener("change", renderMatches);
-els.onlyAnalyzed.addEventListener("change", renderMatches);
+els.sortMode.addEventListener("change", () => {
+  localStorage.setItem("mm_sort_mode", els.sortMode.value);
+  renderMatches();
+});
+els.viewMode.addEventListener("change", () => {
+  localStorage.setItem("mm_view_mode", els.viewMode.value);
+  renderMatches();
+});
+els.onlyAnalyzed.addEventListener("change", () => {
+  localStorage.setItem("mm_only_analyzed", els.onlyAnalyzed.checked ? "1" : "0");
+  renderMatches();
+});
 els.btnSync.addEventListener("click", syncSchedule);
 els.btnAnalyzeBatch.addEventListener("click", analyzeBatch);
 els.closeModal.addEventListener("click", () => els.modal.classList.add("hidden"));
