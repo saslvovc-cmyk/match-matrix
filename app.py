@@ -20,7 +20,10 @@ from backend.quotista import build_quotista_output
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(BASE_DIR, "web")
 
-db.init_db()
+try:
+    db.init_db()
+except Exception as _e:
+    print(f"[INIT DB WARN] {_e}")
 
 app = FastAPI(title="MATCH MATRIX - Quotista Personale Puro")
 

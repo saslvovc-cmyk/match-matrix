@@ -1,0 +1,9 @@
+{
+  "name": "MATCH MATRIX - Quotista Personale",
+  "short_name": "MATCH MATRIX",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#10b981",
+  "orientation": "any"
+}

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>MATCH MATRIX • Quotista Personale Puro</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo-dot"></span>
+      <div>
+        <h1>MATCH MATRIX</h1>
+        <p class="subtitle">Quotista Personale Puro • Zero Bookmaker</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <label class="margin-box" title="Margine (aggio) personale applicato alle tue quote. 0% = Fair Odds pure.">
+        <span>Aggio:</span>
+        <select id="marginSelect">
+          <option value="0">0% (Pura)</option>
+          <option value="3">3%</option>
+          <option value="5">5%</option>
+          <option value="8">8%</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <nav class="controls-bar">
+    <div class="segmented" id="sportTabs">
+      <button class="seg-btn active" data-sport="calcio">⚽ Calcio</button>
+      <button class="seg-btn" data-sport="tennis">🎾 Tennis</button>
+    </div>
+
+    <div class="segmented" id="dayTabs">
+      <button class="seg-btn" data-dz="-1">Ieri</button>
+      <button class="seg-btn active" data-dz="0">Oggi</button>
+      <button class="seg-btn" data-dz="1">Domani</button>
+    </div>
+  </nav>
+
+  <section class="toolbar">
+    <div class="search-wrap">
+      <input type="search" id="searchInput" placeholder="Cerca squadra, giocatore, lega..." />
+    </div>
+    <div class="filters-row">
+      <select id="leagueFilter">
+        <option value="">Tutti i campionati / tornei</option>
+      </select>
+      <select id="starsFilter">
+        <option value="0">Tutte le stelle</option>
+        <option value="3">★★★+ (3+)</option>
+        <option value="4">★★★★+ (4+)</option>
+        <option value="5">★★★★★ (5)</option>
+      </select>
+      <select id="sortMode">
+        <option value="source">Ordine: Fonte (Excel)</option>
+        <option value="time">Orario (Last Minute)</option>
+      </select>
+      <select id="viewMode">
+        <option value="excel">📊 Tabella Excel</option>
+        <option value="cards">🃏 Card</option>
+      </select>
+      <label class="toggle-chip">
+        <input type="checkbox" id="onlyAnalyzed" />
+        <span>Solo analizzate</span>
+      </label>
+    </div>
+    <div class="action-buttons">
+      <button id="btnSync" class="btn btn-primary">↻ Aggiorna Palinsesto</button>
+      <button id="btnAnalyzeBatch" class="btn btn-accent">⚡ Analizza Prime 25</button>
+    </div>
+  </section>
+
+  <div id="statusBanner" class="status-banner hidden"></div>
+
+  <main id="matchesContainer" class="matches-grid"></main>
+
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <span id="modalLeague" class="badge"></span>
+          <h2 id="modalTitle"></h2>
+        </div>
+        <button id="closeModal" class="close-btn" aria-label="Chiudi">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
